@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env
+server/.env
+client/.env
+client/dist/
+server/dist/
+data/songs/*.mp3
+data/*.db
