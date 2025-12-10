@@ -15,7 +15,7 @@ export interface SongRecord {
 }
 
 export class SongsRepository {
-  constructor(private readonly database: Database) {}
+  constructor(private readonly database: Database) { }
 
   create(data: {
     taskId?: number;

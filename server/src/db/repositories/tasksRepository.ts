@@ -22,7 +22,7 @@ export interface TaskRecord {
 }
 
 export class TasksRepository {
-  constructor(private readonly database: Database) {}
+  constructor(private readonly database: Database) { }
 
   create(payload: {
     sunoTaskId: string;

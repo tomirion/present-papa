@@ -15,7 +15,7 @@ Theme: ${theme}.
 Return only valid JSON.`;
 
 export class OpenAiService {
-  constructor(private readonly settingsRepository: SettingsRepository) {}
+  constructor(private readonly settingsRepository: SettingsRepository) { }
 
   private resolveClient() {
     const record = this.settingsRepository.get('openAiApiKey');

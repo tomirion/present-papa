@@ -15,7 +15,7 @@ export interface Setting {
 }
 
 export class SettingsRepository {
-  constructor(private readonly database: Database) {}
+  constructor(private readonly database: Database) { }
 
   upsert(key: SettingKey, value: string) {
     const sanitizedValue = value.trim();

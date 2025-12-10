@@ -10,7 +10,7 @@ export class AiIdeationService {
     private readonly settingsRepository: SettingsRepository,
     private readonly openAiService: OpenAiService,
     private readonly googleAiService: GoogleAiService
-  ) {}
+  ) { }
 
   private getCurrentProvider(): AiProvider {
     const record = this.settingsRepository.get('aiProvider');
