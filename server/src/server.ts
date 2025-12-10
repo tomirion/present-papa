@@ -52,8 +52,12 @@ app.use('/api/library', createLibraryRouter(songsRepository));
 app.use('/api/callback', createCallbackRouter(tasksRepository, songsRepository));
 app.use('/songs', express.static(config.dataDir));
 
-const clientDistPath = path.resolve(__dirname, '../../client/dist');
-if (fs.existsSync(clientDistPath)) {
+const clientDistCandidates = [
+  path.resolve(__dirname, '../../client/dist'),
+  path.resolve(__dirname, './client')
+];
+const clientDistPath = clientDistCandidates.find((candidate) => fs.existsSync(candidate));
+if (clientDistPath) {
   app.use(express.static(clientDistPath));
   app.get('*', (_req, res) => {
     res.sendFile(path.join(clientDistPath, 'index.html'));

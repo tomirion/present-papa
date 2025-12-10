@@ -30,12 +30,12 @@ export class SettingsRepository {
   }
 
   get(key: SettingKey): Setting | undefined {
-    const stmt = this.database.prepare<Setting>(`SELECT * FROM settings WHERE key = ?`);
+    const stmt = this.database.prepare<[SettingKey], Setting>(`SELECT * FROM settings WHERE key = ?`);
     return stmt.get(key);
   }
 
   getAll(): Setting[] {
-    const stmt = this.database.prepare<Setting>(`SELECT * FROM settings ORDER BY key ASC`);
+    const stmt = this.database.prepare<[], Setting>(`SELECT * FROM settings ORDER BY key ASC`);
     return stmt.all();
   }
 }

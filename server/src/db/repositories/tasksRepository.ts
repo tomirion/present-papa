@@ -106,12 +106,14 @@ export class TasksRepository {
   }
 
   findBySunoTaskId(taskId: string): TaskRecord | undefined {
-    const stmt = this.database.prepare<TaskRecord>(`SELECT * FROM tasks WHERE suno_task_id = ?`);
+    const stmt = this.database.prepare<[string], TaskRecord>(
+      `SELECT * FROM tasks WHERE suno_task_id = ?`
+    );
     return stmt.get(taskId);
   }
 
   findPending(limit = 10): TaskRecord[] {
-    const stmt = this.database.prepare<TaskRecord>(
+    const stmt = this.database.prepare<[number], TaskRecord>(
       `SELECT * FROM tasks WHERE status IN ('pending', 'generating') ORDER BY updated_at ASC LIMIT ?`
     );
     return stmt.all(limit);

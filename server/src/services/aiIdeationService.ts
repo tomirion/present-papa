@@ -2,7 +2,7 @@ import { SettingsRepository } from '../db/repositories/settingsRepository';
 import { IdeationResult } from '../types/openai';
 import { AiProvider, isAiProvider } from '../types/providers';
 import { config } from '../config';
-import { OpenAiService } from './openAiService';
+import { OpenAiService } from './openaiService';
 import { GoogleAiService } from './googleAiService';
 
 export class AiIdeationService {

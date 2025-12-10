@@ -30,26 +30,31 @@ export class OpenAiService {
     const prompt = buildPrompt(theme);
     const client = this.resolveClient();
 
-    const response = await client.responses.create({
+    const response: any = await (client.responses as any).create({
       model: config.openAiModel,
       input: prompt,
-      response_format: { type: 'json_schema', json_schema: {
-        name: 'IdeationResult',
-        schema: {
-          type: 'object',
-          required: ['title', 'lyrics', 'style', 'prompt', 'summary'],
-          properties: {
-            title: { type: 'string' },
-            lyrics: { type: 'string' },
-            style: { type: 'string' },
-            prompt: { type: 'string' },
-            summary: { type: 'string' }
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'IdeationResult',
+          schema: {
+            type: 'object',
+            required: ['title', 'lyrics', 'style', 'prompt', 'summary'],
+            properties: {
+              title: { type: 'string' },
+              lyrics: { type: 'string' },
+              style: { type: 'string' },
+              prompt: { type: 'string' },
+              summary: { type: 'string' }
+            }
           }
         }
-      } }
-    });
+      }
+    } as unknown); // Upstream OpenAI type defs do not yet expose response_format, so cast for now.
 
-    const outputText = response.output_text || response.output?.[0]?.content?.[0]?.text;
+    const outputText =
+      response.output_text ||
+      (response.output?.[0] as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text; // Narrow enough for our usage without depending on unstable SDK unions.
     if (!outputText) {
       throw new Error('Unexpected response from OpenAI');
     }

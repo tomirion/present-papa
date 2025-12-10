@@ -16,7 +16,9 @@ RUN apt-get update \
 # Build client and server
 FROM deps AS build
 COPY . .
-RUN npm run build
+RUN npm run build \
+	&& mkdir -p server/dist/client \
+	&& cp -r client/dist/. server/dist/client
 
 # Install production-only dependencies for the server
 FROM base AS prod-deps
@@ -33,15 +35,12 @@ FROM node:20-slim AS production
 WORKDIR /app
 ENV NODE_ENV=production
 
-# Copy server runtime dependencies
+# Copy server runtime dependencies (workspaces resolve from root node_modules)
 COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=prod-deps /app/server/node_modules ./server/node_modules
 
 # Copy built artifacts
 COPY --from=build /app/server/dist ./server/dist
-COPY --from=build /app/client/dist ./client/dist
 COPY --from=build /app/server/package.json ./server/package.json
-COPY --from=build /app/.env.example ./server/.env.example
 
 # Ensure data directory exists for downloads
 RUN mkdir -p /app/data/songs

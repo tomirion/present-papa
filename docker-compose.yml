@@ -1,0 +1,21 @@
+version: "3.9"
+
+services:
+  app:
+    container_name: suno-song-gift
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: ${PORT:-3000}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:${PORT:-3000}}
+      AI_PROVIDER: ${AI_PROVIDER:-openai}
+      # Persist DB + downloads inside the mounted volume
+      SQLITE_DATABASE_PATH: /app/data/app.db
+      DATA_DIR: /app/data/songs
+    volumes:
+      - ./server/data:/app/data
+    restart: unless-stopped

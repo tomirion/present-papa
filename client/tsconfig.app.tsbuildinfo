@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/api/http.ts","./src/api/songservice.ts","./src/hooks/usepolling.ts","./src/pages/ideationwizard.tsx","./src/pages/library.tsx","./src/pages/settings.tsx","./src/types/api.ts"],"version":"5.9.3"}

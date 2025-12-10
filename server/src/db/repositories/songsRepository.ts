@@ -70,14 +70,14 @@ export class SongsRepository {
   }
 
   list(): SongRecord[] {
-    const stmt = this.database.prepare<SongRecord>(
+    const stmt = this.database.prepare<[], SongRecord>(
       `SELECT * FROM songs ORDER BY created_at DESC`
     );
     return stmt.all();
   }
 
   findByTaskId(taskId: number): SongRecord[] {
-    const stmt = this.database.prepare<SongRecord>(
+    const stmt = this.database.prepare<[number], SongRecord>(
       `SELECT * FROM songs WHERE task_id = ? ORDER BY created_at DESC`
     );
     return stmt.all(taskId);
