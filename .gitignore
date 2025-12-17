@@ -9,3 +9,4 @@ client/dist/
 server/dist/
 data/songs/*.mp3
 data/*.db
+server/data/*.db
