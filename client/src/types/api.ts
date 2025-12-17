@@ -1,51 +1,72 @@
-export interface IdeationResult {
+export type VocalGender = 'male' | 'female' | 'non-binary';
+export type LyricLanguage = 'english' | 'german';
+
+export interface SongBrief {
+  subjectName: string;
+  subjectDescriptor?: string;
+  occasion?: string;
+  aboutPerson: string;
+  personalityTraits: string[];
+  genre: string;
+  singerGender: VocalGender;
+  language: LyricLanguage;
+  extraNotes?: string;
+}
+
+export interface SongDraft {
   title: string;
   lyrics: string;
-  style: string;
-  prompt: string;
   summary: string;
+  hookIdeas: string[];
+  vocalDirection: string;
+}
+
+export interface SongDraftBundle {
+  draft: SongDraft;
+  prompt: SunoPromptResult;
+}
+
+export interface SunoPromptResult {
+  sunoPrompt: string;
+  title: string;
+  vibeTags: string[];
+  vocalDirection: string;
 }
 
 export interface SettingsPayload {
-  sunoApiKey?: string;
   openAiApiKey?: string;
   googleApiKey?: string;
   aiProvider?: 'openai' | 'google';
-  publicBaseUrl?: string;
+  appLanguage?: LyricLanguage;
 }
 
 export interface SettingsResponse {
-  sunoApiKeyStored: boolean;
   openAiApiKeyStored: boolean;
   googleApiKeyStored: boolean;
   aiProvider: 'openai' | 'google';
-  publicBaseUrl: string;
+  appLanguage: LyricLanguage;
 }
 
-export interface NewTaskResponse {
-  taskId: string;
+export interface ProjectPayload {
+  title: string;
+  brief: SongBrief;
+  lyrics: string;
+  draft?: SongDraft;
+  prompt?: SunoPromptResult;
 }
 
-export interface TaskStatusResponse {
-  task: {
-    suno_task_id: string;
-    status: string;
-    updated_at: string;
-    response_payload?: string | null;
-  };
-  songs: SongRecord[];
-}
-
-export interface SongRecord {
+export interface ProjectSummary {
   id: number;
   title: string;
-  style: string | null;
-  prompt: string | null;
-  clip_a_url: string | null;
-  clip_b_url: string | null;
-  local_clip_a_path: string | null;
-  local_clip_b_path: string | null;
-  metadata: string | null;
-  created_at: string;
-  task_id?: number | null;
+  recipient: string;
+  language: LyricLanguage;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  brief: SongBrief;
+  lyrics: string;
+  draft?: SongDraft;
+  prompt?: SunoPromptResult;
 }

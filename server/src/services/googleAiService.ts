@@ -1,21 +1,10 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
 import { SettingsRepository } from '../db/repositories/settingsRepository';
-import { IdeationResult } from '../types/openai';
 import { config } from '../config';
 
-const buildPrompt = (theme: string) => `You are an assistant that helps write heartfelt songs as gifts.
-Generate a JSON object with the following keys: title, lyrics, style, prompt, summary.
-- title: 3-6 words.
-- lyrics: multi-line lyrics with verses and chorus.
-- style: short genre/style description.
-- prompt: short descriptive paragraph that could be passed to a music generation model.
-- summary: one sentence summary of the song concept.
-Theme: ${theme}.
-Return only valid JSON.`;
-
 export class GoogleAiService {
-  constructor(private readonly settingsRepository: SettingsRepository) {}
+  constructor(private readonly settingsRepository: SettingsRepository) { }
 
   private resolveClient() {
     const record = this.settingsRepository.get('googleApiKey');
@@ -26,8 +15,7 @@ export class GoogleAiService {
     return new GoogleGenerativeAI(apiKey);
   }
 
-  async ideate(theme: string): Promise<IdeationResult> {
-    const prompt = buildPrompt(theme);
+  async generateJson<T>(prompt: string, schemaName: string, schema: Record<string, unknown>): Promise<T> {
     const client = this.resolveClient();
     const model = client.getGenerativeModel({ model: config.googleModel });
 
@@ -49,7 +37,7 @@ export class GoogleAiService {
     }
 
     try {
-      const parsed = JSON.parse(text) as IdeationResult;
+      const parsed = JSON.parse(text) as T;
       return parsed;
     } catch (error) {
       console.error('[GoogleAiService] Failed to parse JSON response', error);

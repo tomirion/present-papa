@@ -2,20 +2,32 @@ version: "3.9"
 
 services:
   app:
-    container_name: suno-song-gift
+    container_name: suno-prompt-studio
     build:
       context: .
       dockerfile: Dockerfile
       target: production
-    ports:
-      - "${PORT:-3000}:3000"
+    expose:
+      - "3000"
+    env_file:
+      - server/.env
     environment:
-      PORT: ${PORT:-3000}
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:${PORT:-3000}}
+      PORT: 3000
       AI_PROVIDER: ${AI_PROVIDER:-openai}
-      # Persist DB + downloads inside the mounted volume
+      # Persist the SQLite database inside the mounted volume
       SQLITE_DATABASE_PATH: /app/data/app.db
-      DATA_DIR: /app/data/songs
+      NODE_ENV: production
     volumes:
       - ./server/data:/app/data
     restart: unless-stopped
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    restart: unless-stopped
+    # Befehl: "Leite Traffic von meiner Domain an den Dienst 'app' auf Port 3000 weiter"
+    command: http --domain=uneluded-maxima-unfiercely.ngrok-free.dev app:3000
+    environment:
+      # Ihr Token von dashboard.ngrok.com
+      NGROK_AUTHTOKEN: 36WtdqPJkchVw8QRhq9L3v6s1Sh_fbzttzqjbhvan8yM6G4i
+    depends_on:
+      - app

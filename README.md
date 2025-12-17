@@ -1,14 +1,13 @@
-# Suno Song Gift
+# Suno Prompt Studio
 
-A full-stack TypeScript web app that helps create AI-generated songs as a heartfelt gift. The project includes a Vite/React client, an Express backend using better-sqlite3, and a Docker setup tuned for small Google Cloud VMs.
+A full-stack TypeScript workspace for crafting heartfelt lyrics and distilling them into Suno-ready prompts. The project pairs a Vite/React client with an Express backend powered by better-sqlite3, so you can run everything locally or inside a tiny container without relying on Suno's generation API.
 
 ## Features
 
-- **Ideation wizard** that calls OpenAI or Google Gemini to brainstorm lyrics, title, and style from a simple theme.
-- **Generation pipeline** that submits Suno tasks with configurable options (instrumental toggle, vocal gender, model selection, style/weirdness sliders).
-- **Async handling** with polling and optional callback endpoint to capture Suno results, download clips, and store them locally.
-- **Settings page** to securely persist API tokens, pick your preferred AI provider, and store the public base URL in SQLite.
-- **Music library** with embedded audio players and download links for saved clips stored under `data/songs`.
+- **Song brief builder** &mdash; capture the honoree, occasion, genre, singer voice, and personality traits with curated defaults.
+- **Lyric workspace** &mdash; generate a first draft via OpenAI or Google Gemini, edit it manually, then refine it with follow-up KI prompts.
+- **Prompt distiller** &mdash; transform the finished lyrics into a structured Suno prompt plus vibe tags and vocal direction, copied to your clipboard in one click.
+- **Secure settings** &mdash; store OpenAI/Google API keys and your preferred provider in SQLite via the UI; no `.env` secrets required beyond model defaults.
 
 ## Local Development
 
@@ -23,17 +22,14 @@ npm run dev --workspace server
 npm run dev --workspace client
 ```
 
-Copy `server/.env.example` to `server/.env` if you want to override defaults such as the port or data directory. Once both dev servers are running, visit http://localhost:5173/settings and save your Suno token plus either your OpenAI key or Google AI Studio key (you can store both and toggle between them). These credentials are stored in SQLite via the Settings page—environment variables for the API keys are intentionally ignored.
-
+Copy `server/.env.example` to `server/.env`, generate a bcrypt hash for your invite-only passphrase (see instructions in the sample file), and set it as `APP_ACCESS_HASH`. After both dev servers are running, open http://localhost:5173/settings and paste either an OpenAI key, a Google AI Studio key, or both. Credentials live in SQLite and can be rotated from the UI at any time.
+docker build -t suno-prompt-studio .
 ## AI Providers
+# Run the container (server listens on 3000)
 
-- OpenAI is the default provider; set `AI_PROVIDER=google` in `server/.env` or pick Google Gemini in the Settings screen to switch.
-- Override the OpenAI or Google model IDs with `OPENAI_MODEL` or `GOOGLE_MODEL` if you need a different capability tier.
-- The server reads API keys exclusively from SQLite, so make sure to update the Settings page whenever you rotate credentials.
-
-## Docker Deploy
-
-The included Dockerfile uses a multi-stage build to keep the runtime image small and memory friendly.
+	-p 3000:3000 \
+	suno-prompt-studio
+The Dockerfile performs a multi-stage build to keep the runtime image lean.
 
 ```bash
 # Build the image
@@ -48,23 +44,27 @@ docker run -d \
 	suno-song-gift
 ```
 
-Inside the container the server listens on `3000`, serves the built React app, and exposes `/songs` for downloaded clips.
-
-After the container is up, open `http://your-server-ip:3000/settings`, paste in your Suno token, and add OpenAI and/or Google API keys so generation requests can succeed.
+Once the container is running, visit `http://your-server-ip:3000/settings`, add your AI keys, and the bundled client will be ready at the same origin.
 
 ## Project Structure
 
 ```
-client/     Vite + React frontend (wizard, settings, library)
-server/     Express backend, SQLite repositories, Suno/OpenAI/Google AI services
+client/     Vite + React frontend (prompt studio + settings)
+server/     Express backend, SQLite settings store, OpenAI/Google services
 Dockerfile  Multi-stage build targeting Node 20 slim
 ```
 
+## Authentication
+
+- Generate a hash with `node -e "import('bcryptjs').then(({default:b})=>b.hash('your-pass',12).then(console.log))"` and place it in `APP_ACCESS_HASH`.
+- The login screen compares submissions against that hash only; plaintext passphrases are never stored.
+- Optionally override `AUTH_TOKEN_SECRET` and `AUTH_TOKEN_TTL_MINUTES` to tune session lifetime and signing secrets.
+- Remember to restart the server (or container) whenever you rotate the hash so it picks up the new value.
+
 ## Next Steps
 
-- Configure HTTPS for the deployed host so Suno callbacks succeed.
-- Add authentication if you plan to share access beyond family.
-- Extend the wizard with lyric editing or multi-language support.
+- Experiment with multilingual lyric templates or arrangement toggles.
+- Explore additional AI providers once they support JSON schema outputs.
 
 
 

@@ -42,8 +42,8 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/server/dist ./server/dist
 COPY --from=build /app/server/package.json ./server/package.json
 
-# Ensure data directory exists for downloads
-RUN mkdir -p /app/data/songs
+# Ensure data directory exists for SQLite
+RUN mkdir -p /app/data
 
 EXPOSE 3000
 CMD ["node", "server/dist/server.js"]

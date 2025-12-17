@@ -1,273 +1,838 @@
-import { FormEvent, useCallback, useMemo, useState } from 'react';
+import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import {
-  fetchTaskStatus,
-  ideate,
-  submitGeneration
+  createProject,
+  createSongDraft,
+  generateSunoPrompt,
+  getProject,
+  refineSongDraft,
+  updateProject
 } from '../api/songService';
-import { usePolling } from '../hooks/usePolling';
-import { IdeationResult, SongRecord, TaskStatusResponse } from '../types/api';
+import { useAppLanguage } from '../context/AppLanguageContext';
+import { translations } from '../locale/copy';
+import { SongBrief, SongDraft, SunoPromptResult } from '../types/api';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-const models = [
-  { value: 'V4_5ALL', label: 'V4 5-All (Default)' },
-  { value: 'V4_0', label: 'V4 Base' }
-];
+const parseTraits = (value: string) =>
+  value
+    .split(/[,\n]/)
+    .map((part) => part.trim())
+    .filter((part) => part.length >= 2)
+    .slice(0, 8);
 
-const sectionClass = 'panel';
-const toUrl = (path: string) => (path.startsWith('/') ? path : `/${path}`);
+const parseGenres = (value: string) =>
+  value
+    .split(/[\n,]/)
+    .map((part) => part.trim())
+    .filter((part) => part.length >= 2)
+    .slice(0, 6);
+
+const createDefaultBrief = (language: SongBrief['language'], defaultTrait: string, defaultGenre: string): SongBrief => ({
+  subjectName: '',
+  subjectDescriptor: '',
+  occasion: '',
+  aboutPerson: '',
+  personalityTraits: parseTraits(defaultTrait),
+  genre: defaultGenre,
+  singerGender: 'non-binary',
+  language,
+  extraNotes: ''
+});
+
+const normalizeBrief = (incoming: SongBrief): SongBrief => ({
+  ...incoming,
+  subjectDescriptor: incoming.subjectDescriptor ?? '',
+  genre: incoming.genre?.toLowerCase() === 'unspecified' ? '' : incoming.genre,
+  personalityTraits: Array.isArray(incoming.personalityTraits) ? incoming.personalityTraits : []
+});
+
+type SongDraftBundleOverrides = {
+  brief?: SongBrief;
+  lyrics?: string;
+  draft?: SongDraft | null;
+  prompt?: SunoPromptResult | null;
+};
 
 const IdeationWizard = () => {
-  const [theme, setTheme] = useState('');
-  const [step, setStep] = useState<'theme' | 'review' | 'configure' | 'generating'>('theme');
-  const [isLoading, setIsLoading] = useState(false);
+  const { language: appLanguage } = useAppLanguage();
+  const copy = translations[appLanguage];
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialBriefFactory = () => createDefaultBrief(appLanguage, copy.wizard.defaultTrait, copy.wizard.defaultGenre);
+
+  const [brief, setBrief] = useState<SongBrief>(initialBriefFactory);
+  const [briefBaseline, setBriefBaseline] = useState(() => JSON.stringify(initialBriefFactory()));
+  const [traitField, setTraitField] = useState(copy.wizard.defaultTrait);
+  const [genreField, setGenreField] = useState(copy.wizard.defaultGenre);
+  const [draft, setDraft] = useState<SongDraft | null>(null);
+  const [lyrics, setLyrics] = useState('');
+  const [songTitle, setSongTitle] = useState('');
+  const [isTitleDirty, setIsTitleDirty] = useState(false);
+  const [isBriefLanguageDirty, setBriefLanguageDirty] = useState(false);
+  const [refinePrompt, setRefinePrompt] = useState('');
+  const [promptResult, setPromptResult] = useState<SunoPromptResult | null>(null);
+  const [isDraftLoading, setDraftLoading] = useState(false);
+  const [isRefining, setRefining] = useState(false);
+  const [isProjectLoading, setProjectLoading] = useState(false);
+  const [isSavingProject, setSavingProject] = useState(false);
+  const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ideationResult, setIdeationResult] = useState<IdeationResult | null>(null);
-  const [instrumental, setInstrumental] = useState(false);
-  const [vocalGender, setVocalGender] = useState<'m' | 'f'>('m');
-  const [model, setModel] = useState(models[0].value);
-  const [styleWeight, setStyleWeight] = useState(0.65);
-  const [weirdnessConstraint, setWeirdnessConstraint] = useState(0.65);
-  const [taskId, setTaskId] = useState<string | null>(null);
-  const [taskStatus, setTaskStatus] = useState<TaskStatusResponse['task'] | null>(null);
-  const [songs, setSongs] = useState<SongRecord[]>([]);
-
-  const resetState = () => {
-    setTaskId(null);
-    setTaskStatus(null);
-    setSongs([]);
-    setError(null);
+  const [isPromptUpdating, setPromptUpdating] = useState(false);
+  const briefSignature = useMemo(() => JSON.stringify(brief), [brief]);
+  const isBriefDirty = useMemo(() => briefSignature !== briefBaseline, [briefBaseline, briefSignature]);
+  const hasGeneratedBundle = useMemo(() => Boolean(draft && promptResult), [draft, promptResult]);
+  const showUpdateActions = hasGeneratedBundle;
+  const lyricLanguageOptions: SongBrief['language'][] = ['english', 'german'];
+  const locale = useMemo(() => (appLanguage === 'german' ? 'de-DE' : 'en-US'), [appLanguage]);
+  const displayTimeZone = 'Europe/Zurich';
+  const projectIdParam = searchParams.get('project');
+  const parseApiTimestamp = (value: string) => {
+    // Server stores timestamps via SQLite CURRENT_TIMESTAMP (UTC) as: "YYYY-MM-DD HH:MM:SS".
+    // JS may parse that as local time, which results in a 1-hour offset in CET.
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) {
+      return new Date(`${value.replace(' ', 'T')}Z`);
+    }
+    return new Date(value);
   };
+  const formatSavedAt = (value: string) =>
+    new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: displayTimeZone }).format(
+      parseApiTimestamp(value)
+    );
+  const safeLyrics = typeof lyrics === 'string' ? lyrics : '';
+  const safeLyricsTrimmed = safeLyrics.trim();
+  const canUpdatePromptOnly = hasGeneratedBundle && isBriefDirty && safeLyricsTrimmed.length >= 40;
+  const lyricsRef = useRef<HTMLTextAreaElement | null>(null);
+  const selectedSingerLabel = useMemo(() => {
+    const match = copy.wizard.singerOptions.find((option) => option.value === brief.singerGender);
+    return match ? match.label : copy.wizard.singerOptions[0]?.label ?? '';
+  }, [brief.singerGender, copy.wizard.singerOptions]);
+  const promptTextForCopy = useMemo(() => {
+    if (!promptResult) {
+      return '';
+    }
+    const resolvedTitle = songTitle.trim() || promptResult.title;
+    return [`${copy.wizard.promptSongTitleLabel}: ${resolvedTitle}`, '', promptResult.sunoPrompt.trim()].join('\n').trim();
+  }, [copy.wizard.promptSongTitleLabel, promptResult, songTitle]);
+  const activeTraitSet = useMemo(() => {
+    return new Set(brief.personalityTraits.map((trait) => trait.trim().toLowerCase()).filter(Boolean));
+  }, [brief.personalityTraits]);
+  const activeGenreSet = useMemo(() => {
+    return new Set(parseGenres(genreField).map((genre) => genre.toLowerCase()));
+  }, [genreField]);
 
-  const handleThemeSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!theme.trim()) {
-      setError('Please describe the song theme.');
+  const persistProject = useCallback(
+    async (
+      overrides: SongDraftBundleOverrides & { title?: string } = {},
+      options: { silent?: boolean } = {}
+    ) => {
+      const { silent = false } = options;
+      const finalBrief = overrides.brief ?? brief;
+      const rawLyrics = overrides.lyrics ?? safeLyrics;
+      const finalLyrics = (typeof rawLyrics === 'string' ? rawLyrics : '').trim();
+
+      if (finalLyrics.length < 10) {
+        if (!silent) {
+          setError(copy.wizard.errors.lyricsMissing);
+        }
+        return;
+      }
+
+      if (!silent) {
+        setError(null);
+        setSavingProject(true);
+      }
+
+      try {
+        const resolvedTitle = (overrides.title ?? songTitle).trim() || finalBrief.subjectName || copy.wizard.untitledProjectName;
+        const resolvedDraft = overrides.draft !== undefined ? overrides.draft : draft ?? undefined;
+        const resolvedPrompt = overrides.prompt !== undefined ? overrides.prompt : promptResult ?? undefined;
+        const payload = {
+          title: resolvedTitle,
+          brief: finalBrief,
+          lyrics: finalLyrics,
+          draft: resolvedDraft ?? undefined,
+          prompt: resolvedPrompt ?? undefined
+        };
+
+        const updatingExisting = Boolean(activeProjectId);
+        const response = updatingExisting && activeProjectId
+          ? await updateProject(activeProjectId, payload)
+          : await createProject(payload);
+
+        setActiveProjectId(response.id);
+        setLastSavedAt(response.updatedAt);
+        setSearchParams({ project: String(response.id) }, { replace: true });
+
+        if (!silent) {
+          setToast(updatingExisting ? copy.wizard.toasts.projectUpdated : copy.wizard.toasts.projectSaved);
+        }
+      } catch (err) {
+        console.error(err);
+        if (!silent) {
+          setError(copy.wizard.errors.projectSaveFailed);
+        }
+      } finally {
+        if (!silent) {
+          setSavingProject(false);
+        }
+      }
+    },
+    [
+      activeProjectId,
+      brief,
+      copy,
+      draft,
+      promptResult,
+      safeLyrics,
+      setSearchParams,
+      songTitle
+    ]
+  );
+
+  useEffect(() => {
+    if (safeLyricsTrimmed.length < 10) {
       return;
     }
-    setIsLoading(true);
-    setError(null);
-    resetState();
-    try {
-      const result = await ideate(theme.trim());
-      setIdeationResult(result);
-      setStep('review');
-    } catch (err) {
-      console.error(err);
-      setError('Failed to brainstorm ideas. Ensure AI provider credentials are configured.');
-    } finally {
-      setIsLoading(false);
+
+    const timer = setTimeout(() => {
+      void persistProject({}, { silent: true });
+    }, 1200);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [briefSignature, persistProject, promptResult?.sunoPrompt, safeLyricsTrimmed, songTitle]);
+
+  useEffect(() => {
+    const node = lyricsRef.current;
+    if (!node) {
+      return;
     }
+    node.style.height = 'auto';
+    node.style.height = `${node.scrollHeight}px`;
+  }, [safeLyrics]);
+
+  const canGenerateDraft = useMemo(() => {
+    return (
+      brief.subjectName.trim().length > 1 &&
+      brief.aboutPerson.trim().length > 9
+    );
+  }, [brief]);
+
+  useEffect(() => {
+    if (!projectIdParam) {
+      return;
+    }
+    const parsedId = Number(projectIdParam);
+    if (Number.isNaN(parsedId)) {
+      return;
+    }
+
+    const loadProjectFromLibrary = async () => {
+      try {
+        setProjectLoading(true);
+        setError(null);
+        const project = await getProject(parsedId);
+        const normalizedBrief = normalizeBrief(project.brief);
+        setBrief(normalizedBrief);
+        setBriefBaseline(JSON.stringify(normalizedBrief));
+        setTraitField(normalizedBrief.personalityTraits.join(', '));
+        setGenreField(normalizedBrief.genre);
+        setLyrics(typeof project.lyrics === 'string' ? project.lyrics : '');
+        setSongTitle(project.title);
+        setIsTitleDirty(false);
+        setDraft(project.draft ?? null);
+        setActiveProjectId(project.id);
+        setLastSavedAt(project.updatedAt);
+        setBriefLanguageDirty(project.brief.language !== appLanguage);
+        setPromptResult(project.prompt ?? null);
+        setRefinePrompt('');
+        setToast(copy.wizard.toasts.projectLoaded);
+      } catch (err) {
+        console.error(err);
+        setError(copy.wizard.errors.projectLoadFailed);
+      } finally {
+        setProjectLoading(false);
+      }
+    };
+
+    void loadProjectFromLibrary();
+  }, [appLanguage, copy.wizard.errors.projectLoadFailed, copy.wizard.toasts.projectLoaded, projectIdParam]);
+
+  useEffect(() => {
+    if (!projectIdParam) {
+      setActiveProjectId(null);
+      setLastSavedAt(null);
+    }
+  }, [projectIdParam]);
+
+  const isBriefPristine =
+    !brief.subjectName &&
+    !brief.subjectDescriptor &&
+    !brief.aboutPerson &&
+    !brief.extraNotes &&
+    !lyrics &&
+    !draft;
+
+  useEffect(() => {
+    if (!isBriefLanguageDirty && brief.language !== appLanguage) {
+      setBrief((prev) => ({ ...prev, language: appLanguage }));
+    }
+
+    if (isBriefPristine) {
+      if (traitField !== copy.wizard.defaultTrait) {
+        const nextTrait = copy.wizard.defaultTrait;
+        setTraitField(nextTrait);
+        setBrief((prev) => ({ ...prev, personalityTraits: parseTraits(nextTrait) }));
+      }
+
+      if (genreField !== copy.wizard.defaultGenre) {
+        const nextGenre = copy.wizard.defaultGenre;
+        setGenreField(nextGenre);
+        setBrief((prev) => ({ ...prev, genre: nextGenre }));
+      }
+    }
+  }, [appLanguage, brief.language, copy.wizard.defaultGenre, copy.wizard.defaultTrait, genreField, isBriefLanguageDirty, isBriefPristine, traitField]);
+
+  useEffect(() => {
+    if (isBriefLanguageDirty && isBriefPristine && brief.language === appLanguage) {
+      setBriefLanguageDirty(false);
+    }
+  }, [appLanguage, brief.language, isBriefLanguageDirty, isBriefPristine]);
+
+  const updateTraits = (value: string) => {
+    setTraitField(value);
+    setBrief((prev) => ({ ...prev, personalityTraits: parseTraits(value) }));
   };
 
-  const handleGeneration = async () => {
-    if (!ideationResult) return;
-    setIsLoading(true);
+  const appendTraitSuggestion = (trait: string) => {
+    const alreadyIncluded = traitField.toLowerCase().includes(trait.toLowerCase());
+    const nextValue = alreadyIncluded ? traitField : `${traitField}${traitField ? ', ' : ''}${trait}`;
+    updateTraits(nextValue);
+  };
+
+  const selectGenreSuggestion = (genre: string) => {
+    const normalized = genre.toLowerCase();
+    const tokens = parseGenres(genreField);
+    const alreadyIncluded = tokens.some((token) => token.toLowerCase() === normalized);
+    const nextTokens = alreadyIncluded ? tokens : [...tokens, genre];
+    const nextValue = nextTokens.join(', ');
+    setGenreField(nextValue);
+    setBrief((prev) => ({ ...prev, genre: nextValue }));
+  };
+
+  const handleDraftSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!canGenerateDraft) {
+      setError(copy.wizard.errors.briefIncomplete);
+      return;
+    }
+    setDraftLoading(true);
     setError(null);
-    setStep('generating');
+    setToast(null);
+    setPromptResult(null);
     try {
-      const { taskId: newTaskId } = await submitGeneration({
-        title: ideationResult.title,
-        style: ideationResult.style,
-        prompt: `${ideationResult.prompt}\n\n${ideationResult.lyrics}`.trim(),
-        instrumental,
-        vocalGender,
-        model,
-        styleWeight,
-        weirdnessConstraint,
-        negativeTags: 'Heavy Metal'
-      });
-      setTaskId(newTaskId);
-      try {
-        const status = await fetchTaskStatus(newTaskId);
-        setTaskStatus(status.task);
-        setSongs(status.songs);
-      } catch (err) {
-        console.warn('Initial status fetch failed', err);
+      const bundle = await createSongDraft(brief);
+      const nextLyrics = typeof bundle.draft.lyrics === 'string' ? bundle.draft.lyrics : '';
+
+      setDraft(bundle.draft);
+      setLyrics(nextLyrics);
+      setSongTitle(bundle.draft.title);
+      setIsTitleDirty(false);
+      setPromptResult(bundle.prompt);
+      setToast(copy.wizard.toasts.ready);
+      setBriefBaseline(briefSignature);
+      if (!activeProjectId) {
+        await persistProject(
+          { brief, lyrics: nextLyrics, draft: bundle.draft, prompt: bundle.prompt, title: bundle.draft.title },
+          { silent: true }
+        );
       }
     } catch (err) {
       console.error(err);
-      setError('Could not start Suno generation. Check Suno credentials.');
-      setStep('configure');
+      setError(copy.wizard.errors.draftFailed);
     } finally {
-      setIsLoading(false);
+      setDraftLoading(false);
     }
   };
 
-  const pollTask = useCallback(async () => {
-    if (!taskId) return;
+  const handlePromptUpdateOnly = async () => {
+    if (!canUpdatePromptOnly) {
+      return;
+    }
+    if (safeLyricsTrimmed.length < 40) {
+      setError(copy.wizard.errors.lyricsMissing);
+      return;
+    }
+    setPromptUpdating(true);
+    setError(null);
+    setToast(null);
     try {
-      const status = await fetchTaskStatus(taskId);
-      setTaskStatus(status.task);
-      setSongs(status.songs);
+      const prompt = await generateSunoPrompt({
+        brief,
+        lyrics: safeLyrics,
+        title: songTitle.trim() || undefined
+      });
+      setPromptResult(prompt);
+      setBriefBaseline(briefSignature);
+      setToast(copy.wizard.toasts.ready);
     } catch (err) {
       console.error(err);
+      setError(copy.wizard.errors.promptFailed);
+    } finally {
+      setPromptUpdating(false);
     }
-  }, [taskId]);
+  };
 
-  const shouldPoll = useMemo(() => {
-    if (!taskId) return false;
-    if (!taskStatus) return true;
-    return !['completed', 'failed'].includes(taskStatus.status);
-  }, [taskId, taskStatus]);
+  const handleRefine = async () => {
+    if (!draft || !refinePrompt.trim()) {
+      setError(copy.wizard.errors.refineMissing);
+      return;
+    }
+    setRefining(true);
+    setError(null);
+    setToast(null);
+    setPromptResult(null);
+    try {
+      const bundle = await refineSongDraft({ brief, lyrics: safeLyrics, instruction: refinePrompt.trim() });
+      setDraft(bundle.draft);
+      setLyrics(bundle.draft.lyrics);
+      if (!isTitleDirty) {
+        setSongTitle(bundle.draft.title);
+      }
+      setPromptResult(bundle.prompt);
+      setToast(copy.wizard.toasts.ready);
+      setRefinePrompt('');
+    } catch (err) {
+      console.error(err);
+      setError(copy.wizard.errors.refineFailed);
+    } finally {
+      setRefining(false);
+    }
+  };
 
-  usePolling(pollTask, 5000, shouldPoll);
+  const handleSaveProject = () => {
+    void persistProject();
+  };
+
+  const handleCopyLyrics = async () => {
+    if (!safeLyricsTrimmed) {
+      setError(copy.wizard.errors.lyricsMissing);
+      return;
+    }
+    if (!navigator.clipboard?.writeText) {
+      setToast(copy.wizard.toasts.clipboardMissing);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(safeLyricsTrimmed);
+      setToast(copy.wizard.toasts.lyricsCopied);
+    } catch (err) {
+      console.warn('Clipboard copy failed', err);
+      setToast(copy.wizard.toasts.copyFailed);
+    }
+  };
+
+  const handleCopyPrompt = async () => {
+    if (!promptResult || !promptTextForCopy) return;
+    if (!navigator.clipboard?.writeText) {
+      setToast(copy.wizard.toasts.clipboardMissing);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(promptTextForCopy);
+      setToast(copy.wizard.toasts.copied);
+    } catch (err) {
+      console.warn('Clipboard copy failed', err);
+      setToast(copy.wizard.toasts.copyFailed);
+    }
+  };
 
   return (
-    <div className="wizard">
-      <section className={sectionClass}>
-        <h1>Step 1 · Theme</h1>
-        <p className="hint">Describe the mood, story, or memory you want the song to capture.</p>
-        <form onSubmit={handleThemeSubmit} className="form">
-          <textarea
-            value={theme}
-            onChange={(event) => setTheme(event.target.value)}
-            rows={4}
-            placeholder="Example: Celebrate dad's love for 80s rock and family road trips"
-          />
-          <button type="submit" disabled={isLoading}>
-            {isLoading && step === 'theme' ? 'Thinking…' : 'Brainstorm with AI'}
-          </button>
-        </form>
-      </section>
-
-      {ideationResult && (
-        <section className={sectionClass}>
-          <h1>Step 2 · Draft</h1>
-          <p className="hint">Review the AI draft. Tweak anything you want before moving on.</p>
-          <div className="draft">
-            <div className="draft__meta">
-              <h2>{ideationResult.title}</h2>
-              <p className="chip">Style: {ideationResult.style}</p>
-              <p>{ideationResult.summary}</p>
-            </div>
-            <pre>{ideationResult.lyrics}</pre>
-          </div>
-          <div className="actions">
-            <button type="button" onClick={() => setStep('configure')}>
-              Looks great · Configure audio
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                setStep('theme');
-                setIdeationResult(null);
-              }}
-            >
-              Restart Theme
-            </button>
-          </div>
-        </section>
-      )}
-
-      {(step === 'configure' || step === 'generating') && ideationResult && (
-        <section className={sectionClass}>
-          <h1>Step 3 · Settings</h1>
-          <p className="hint">Fine tune the generation parameters before sending the request to Suno.</p>
-          <div className="grid">
-            <label>
-              <span>Instrumental Only</span>
-              <input
-                type="checkbox"
-                checked={instrumental}
-                onChange={(event) => setInstrumental(event.target.checked)}
-              />
-            </label>
-
-            <label>
-              <span>Vocal Gender</span>
-              <select
-                value={vocalGender}
-                onChange={(event) => setVocalGender(event.target.value as 'm' | 'f')}
-              >
-                <option value="m">Male</option>
-                <option value="f">Female</option>
-              </select>
-            </label>
-
-            <label>
-              <span>Model</span>
-              <select value={model} onChange={(event) => setModel(event.target.value)}>
-                {models.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              <span>Style Weight ({styleWeight.toFixed(2)})</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={styleWeight}
-                onChange={(event) => setStyleWeight(Number(event.target.value))}
-              />
-            </label>
-
-            <label>
-              <span>Weirdness Constraint ({weirdnessConstraint.toFixed(2)})</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={weirdnessConstraint}
-                onChange={(event) => setWeirdnessConstraint(Number(event.target.value))}
-              />
-            </label>
-          </div>
-          <div className="actions">
-            <button type="button" disabled={isLoading || step === 'generating'} onClick={handleGeneration}>
-              {isLoading && step === 'generating' ? 'Submitting…' : 'Generate with Suno'}
-            </button>
-          </div>
-        </section>
-      )}
-
-      {step === 'generating' && (
-        <section className={sectionClass}>
-          <h1>Step 4 · Generation</h1>
-          <p className="hint">We will keep checking Suno until your clips are ready. You can leave this tab open.</p>
-          <div className="status">
-            <p>Status: {taskStatus?.status ?? 'Waiting for confirmation…'}</p>
-            <p>Task ID: {taskId}</p>
-          </div>
-          {songs.length > 0 && (
-            <div className="song-results">
-              <h2>Ready to Play</h2>
-              <div className="song-grid">
-                {songs.map((song) => (
-                  <article key={song.id} className="song-card">
-                    <h3>{song.title}</h3>
-                    <p className="chip">{song.style ?? 'Unknown style'}</p>
-                    <div className="audio-group">
-                      {song.local_clip_a_path && (
-                        <div>
-                          <p className="audio-label">Clip A</p>
-                          <audio controls src={toUrl(song.local_clip_a_path)} />
-                        </div>
-                      )}
-                      {song.local_clip_b_path && (
-                        <div>
-                          <p className="audio-label">Clip B</p>
-                          <audio controls src={toUrl(song.local_clip_b_path)} />
-                        </div>
-                      )}
-                    </div>
-                    <p className="timestamp">Saved {new Date(song.created_at).toLocaleString()}</p>
-                  </article>
-                ))}
+    <div className="space-y-8">
+      <Card className="border border-border/60 bg-card/90 p-8 shadow-panel-light backdrop-blur-xl dark:bg-card/80">
+        <CardHeader className="space-y-2 p-0">
+          <CardTitle className="text-2xl font-semibold">{copy.wizard.songBriefTitle}</CardTitle>
+          <CardDescription className="text-base text-muted-foreground">{copy.wizard.songBriefHint}</CardDescription>
+        </CardHeader>
+        <CardContent className="p-0 pt-6">
+          <form className="space-y-6" onSubmit={handleDraftSubmit}>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="subjectName">{copy.wizard.subjectLabel}</Label>
+                <Input
+                  id="subjectName"
+                  value={brief.subjectName}
+                  onChange={(event) => setBrief({ ...brief, subjectName: event.target.value })}
+                  placeholder={copy.wizard.subjectPlaceholder}
+                  className="h-11 rounded-xl border-border/70 bg-background/70"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="subjectDescriptor">{copy.wizard.subjectDescriptorLabel}</Label>
+                <Input
+                  id="subjectDescriptor"
+                  value={brief.subjectDescriptor ?? ''}
+                  onChange={(event) => setBrief({ ...brief, subjectDescriptor: event.target.value })}
+                  placeholder={copy.wizard.subjectDescriptorPlaceholder}
+                  className="h-11 rounded-xl border-border/70 bg-background/70"
+                />
               </div>
             </div>
-          )}
-        </section>
+
+            <div className="space-y-2">
+              <Label htmlFor="occasion">{copy.wizard.occasionLabel}</Label>
+              <Input
+                id="occasion"
+                value={brief.occasion}
+                onChange={(event) => setBrief({ ...brief, occasion: event.target.value })}
+                placeholder={copy.wizard.occasionPlaceholder}
+                className="h-11 rounded-xl border-border/70 bg-background/70"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="about">{copy.wizard.aboutLabel}</Label>
+              <Textarea
+                id="about"
+                rows={4}
+                value={brief.aboutPerson}
+                onChange={(event) => setBrief({ ...brief, aboutPerson: event.target.value })}
+                placeholder={copy.wizard.aboutPlaceholder}
+                className="rounded-2xl border-border/70 bg-background/70"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="notes">{copy.wizard.extraLabel}</Label>
+              <Textarea
+                id="notes"
+                rows={3}
+                value={brief.extraNotes}
+                onChange={(event) => setBrief({ ...brief, extraNotes: event.target.value })}
+                placeholder={copy.wizard.extraPlaceholder}
+                className="rounded-2xl border-border/70 bg-background/70"
+              />
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-3 rounded-2xl border border-border/60 bg-background/50 p-4">
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">{copy.wizard.genreLabel}</p>
+                  <p className="text-xs text-muted-foreground">{copy.wizard.genreOptionsLabel}</p>
+                </div>
+                <Textarea
+                  rows={2}
+                  value={genreField}
+                  onChange={(event) => {
+                    setGenreField(event.target.value);
+                    setBrief((prev) => ({ ...prev, genre: event.target.value }));
+                  }}
+                  placeholder={copy.wizard.genrePlaceholder}
+                  className="rounded-xl border-border/60 bg-background/70"
+                />
+                <div className="flex flex-wrap gap-2">
+                  {copy.wizard.genreSuggestions.map((genre) => {
+                    const isActive = activeGenreSet.has(genre.toLowerCase());
+                    return (
+                      <Button
+                        key={genre}
+                        type="button"
+                        variant={isActive ? 'secondary' : 'outline'}
+                        size="sm"
+                        className={`rounded-full px-3 transition-colors${isActive ? ' shadow-panel-light' : ''}`}
+                        onClick={() => selectGenreSuggestion(genre)}
+                      >
+                        {genre}
+                      </Button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-2xl border border-border/60 bg-background/50 p-4">
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">{copy.wizard.traitsLabel}</p>
+                  <p className="text-xs text-muted-foreground">{copy.wizard.traitsHint}</p>
+                </div>
+                <Textarea
+                  rows={3}
+                  value={traitField}
+                  onChange={(event) => updateTraits(event.target.value)}
+                  placeholder={copy.wizard.traitsPlaceholder}
+                  className="rounded-xl border-border/60 bg-background/70"
+                />
+                <p className="text-xs text-muted-foreground">{copy.wizard.traitsOptionsLabel}</p>
+                <div className="flex flex-wrap gap-2">
+                  {copy.wizard.traitSuggestions.map((trait) => {
+                    const isActive = activeTraitSet.has(trait.toLowerCase());
+                    return (
+                      <Button
+                        key={trait}
+                        type="button"
+                        variant={isActive ? 'secondary' : 'outline'}
+                        size="sm"
+                        className={`rounded-full px-3 transition-colors${isActive ? ' shadow-panel-light' : ''}`}
+                        onClick={() => appendTraitSuggestion(trait)}
+                      >
+                        {trait}
+                      </Button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>{copy.wizard.singerLabel}</Label>
+              <Select
+                value={brief.singerGender}
+                onValueChange={(value) =>
+                  setBrief({ ...brief, singerGender: value as SongBrief['singerGender'] })
+                }
+              >
+                <SelectTrigger className="h-11 rounded-xl border border-border/70 bg-background/70">
+                  <SelectValue placeholder={copy.wizard.singerLabel} />
+                </SelectTrigger>
+                <SelectContent>
+                  {copy.wizard.singerOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>{copy.wizard.languageLabel}</Label>
+              <div className="rounded-full border border-border/60 bg-muted/60 p-1">
+                <ToggleGroup
+                  type="single"
+                  value={brief.language}
+                  onValueChange={(value) => {
+                    if (!value) return;
+                    setBrief((prev) => ({ ...prev, language: value as SongBrief['language'] }));
+                    setBriefLanguageDirty(true);
+                  }}
+                  className="grid grid-cols-2 gap-1"
+                >
+                  {lyricLanguageOptions.map((value) => (
+                    <ToggleGroupItem
+                      key={value}
+                      value={value}
+                      className="h-10 rounded-full text-sm font-semibold"
+                    >
+                      {copy.languageNames[value]}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </div>
+            </div>
+
+            {showUpdateActions ? (
+              <div className="grid gap-3 md:grid-cols-2">
+                <Button
+                  type="submit"
+                  disabled={!canGenerateDraft || isDraftLoading}
+                  className="w-full rounded-2xl py-6 text-lg font-semibold"
+                >
+                  {isDraftLoading ? copy.wizard.submitLoading : copy.wizard.updateBothLabel}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isPromptUpdating || !canUpdatePromptOnly}
+                  className="w-full rounded-2xl py-6 text-lg font-semibold"
+                  onClick={handlePromptUpdateOnly}
+                >
+                  {isPromptUpdating ? copy.wizard.promptLoading : copy.wizard.updatePromptLabel}
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="submit"
+                disabled={!canGenerateDraft || isDraftLoading}
+                className="w-full rounded-2xl py-6 text-lg font-semibold"
+              >
+                {isDraftLoading ? copy.wizard.submitLoading : copy.wizard.submitLabel}
+              </Button>
+            )}
+          </form>
+        </CardContent>
+      </Card>
+
+      {draft && (
+        <Card className="border border-border/60 bg-card/90 p-8 shadow-panel-light backdrop-blur-xl dark:bg-card/80">
+          <CardHeader className="space-y-2 p-0">
+            <CardTitle className="text-2xl font-semibold">{copy.wizard.workspaceTitle}</CardTitle>
+            <CardDescription className="text-base text-muted-foreground">{copy.wizard.workspaceHint}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6 p-0 pt-6">
+            {isProjectLoading && (
+              <div className="rounded-xl border border-dashed border-border/60 bg-background/50 px-4 py-3 text-sm text-muted-foreground">
+                {copy.wizard.projectLoading}
+              </div>
+            )}
+
+            <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background/50 p-4 md:flex-row md:items-center md:justify-between">
+              <p className="text-sm text-muted-foreground">
+                {lastSavedAt
+                  ? `${copy.wizard.projectStatusSavedPrefix}: ${formatSavedAt(lastSavedAt)}`
+                  : copy.wizard.projectStatusUnsaved}
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="rounded-xl"
+                  onClick={handleCopyLyrics}
+                  disabled={!safeLyricsTrimmed}
+                >
+                  {copy.wizard.copyLyricsButton}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="rounded-xl"
+                  onClick={handleSaveProject}
+                  disabled={isSavingProject || safeLyricsTrimmed.length < 10}
+                >
+                  {isSavingProject ? copy.wizard.saveProjectLoading : copy.wizard.saveProjectButton}
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 text-sm text-muted-foreground">
+              <span>{copy.wizard.singerReminderLabel}</span>
+              <Badge variant="secondary" className="rounded-full px-3 py-1 text-xs">
+                {selectedSingerLabel}
+              </Badge>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="songTitle" className="text-lg font-semibold">
+                {copy.wizard.songTitleLabel}
+              </Label>
+              <Input
+                id="songTitle"
+                value={songTitle}
+                onChange={(event) => {
+                  setSongTitle(event.target.value);
+                  setIsTitleDirty(true);
+                }}
+                placeholder={copy.wizard.songTitlePlaceholder}
+                className="h-12 rounded-2xl border-border/60 bg-background/70 text-lg font-semibold"
+              />
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)]">
+              <div className="space-y-3">
+                <p className="text-lg font-semibold text-muted-foreground">{copy.wizard.songDescription}</p>
+                <div className="space-y-4 rounded-2xl border border-border/60 bg-background/50 p-4">
+                  <p className="text-sm text-muted-foreground">{draft.summary}</p>
+                  <p className="text-sm font-medium text-muted-foreground">
+                    {copy.wizard.vocalDirectionPrefix}: <span className="text-foreground">{draft.vocalDirection}</span>
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-3">
+                <Label htmlFor="songLyrics" className="text-lg text-muted-foreground">
+                  {copy.wizard.songLyricsLabel}
+                </Label>
+                <Textarea
+                  id="songLyrics"
+                  value={lyrics}
+                  onChange={(event) => {
+                    setLyrics(event.target.value);
+                  }}
+                  ref={lyricsRef}
+                  className="h-full rounded-2xl border border-border/60 bg-background/70 font-mono text-base leading-relaxed resize-none overflow-hidden"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3 md:flex-row">
+              <Input
+                value={refinePrompt}
+                onChange={(event) => setRefinePrompt(event.target.value)}
+                placeholder={copy.wizard.refinePlaceholder}
+                className="h-12 flex-1 rounded-2xl border-border/60 bg-background/70"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                className="rounded-2xl"
+                disabled={isRefining}
+                onClick={handleRefine}
+              >
+                {isRefining ? copy.wizard.refineLoading : copy.wizard.refineButton}
+              </Button>
+            </div>
+
+            {safeLyricsTrimmed && (
+              <div className="space-y-4 rounded-2xl border border-border/60 bg-background/50 p-5">
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div>
+                    <h2 className="text-xl font-semibold text-foreground">{copy.wizard.promptTitle}</h2>
+                    <p className="text-sm text-muted-foreground">{copy.wizard.promptHint}</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="rounded-xl"
+                    disabled={!promptResult}
+                    onClick={handleCopyPrompt}
+                  >
+                    {copy.wizard.copyButton}
+                  </Button>
+                </div>
+                {promptResult ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <h3 className="text-lg font-semibold">
+                        {songTitle.trim() || promptResult.title}
+                      </h3>
+                    </div>
+                    <Textarea
+                      value={promptResult.sunoPrompt}
+                      onChange={(event) =>
+                        setPromptResult((prev) =>
+                          prev ? { ...prev, sunoPrompt: event.target.value } : prev
+                        )
+                      }
+                      className="min-h-[420px] rounded-2xl border border-border/50 bg-background/60 text-sm leading-relaxed"
+                    />
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{copy.wizard.promptHint}</p>
+                )}
+              </div>
+            )}
+
+            {toast && (
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+                {toast}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       )}
 
-      {error && <div className="error">{error}</div>}
+      {error && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-100">
+          {error}
+        </div>
+      )}
     </div>
   );
 };

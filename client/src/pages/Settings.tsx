@@ -1,17 +1,29 @@
-import { FormEvent, useEffect, useState } from 'react';
+import React, { FormEvent, useEffect, useState } from 'react';
 
 import { getSettings, updateSettings } from '../api/songService';
-import { SettingsResponse } from '../types/api';
+import { LyricLanguage, SettingsResponse } from '../types/api';
+import { useAppLanguage } from '../context/AppLanguageContext';
+import { translations } from '../locale/copy';
+import { useTheme } from '../context/ThemeContext';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 type AiProvider = SettingsResponse['aiProvider'];
 
 const Settings = () => {
-  const [sunoApiKey, setSunoApiKey] = useState('');
+  const { language: uiLanguage, setLanguage: setUiLanguage } = useAppLanguage();
+  const copy = translations[uiLanguage];
+  const text = copy.settings;
+  const { theme, setTheme } = useTheme();
+
   const [openAiApiKey, setOpenAiApiKey] = useState('');
-  const [publicBaseUrl, setPublicBaseUrl] = useState('');
   const [googleApiKey, setGoogleApiKey] = useState('');
   const [aiProvider, setAiProvider] = useState<AiProvider>('openai');
-  const [sunoStored, setSunoStored] = useState(false);
+  const [appLanguage, setAppLanguage] = useState<LyricLanguage>(uiLanguage);
   const [openAiStored, setOpenAiStored] = useState(false);
   const [googleStored, setGoogleStored] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -22,18 +34,19 @@ const Settings = () => {
     const load = async () => {
       try {
         const data = await getSettings();
-        setSunoStored(data.sunoApiKeyStored);
         setOpenAiStored(data.openAiApiKeyStored);
         setGoogleStored(data.googleApiKeyStored);
         setAiProvider(data.aiProvider);
-        setPublicBaseUrl(data.publicBaseUrl ?? '');
+        setAppLanguage(data.appLanguage);
+        setUiLanguage(data.appLanguage);
       } catch (err) {
         console.error(err);
-        setError('Unable to load settings from server');
+        const loadErrorMessage = translations[uiLanguage].settings.loadError;
+        setError(loadErrorMessage);
       }
     };
     void load();
-  }, []);
+  }, [setUiLanguage, uiLanguage]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -42,98 +55,134 @@ const Settings = () => {
     setError(null);
     try {
       await updateSettings({
-        sunoApiKey: sunoApiKey.trim() || undefined,
-        openAiApiKey: openAiApiKey.trim() || undefined,
-        googleApiKey: googleApiKey.trim() || undefined,
         aiProvider,
-        publicBaseUrl: publicBaseUrl.trim() || undefined
+        appLanguage,
+        openAiApiKey: openAiApiKey.trim() || undefined,
+        googleApiKey: googleApiKey.trim() || undefined
       });
-      setMessage('Settings saved successfully.');
-      if (sunoApiKey.trim()) {
-        setSunoStored(true);
-        setSunoApiKey('');
-      }
       if (openAiApiKey.trim()) {
         setOpenAiStored(true);
-        setOpenAiApiKey('');
       }
       if (googleApiKey.trim()) {
         setGoogleStored(true);
-        setGoogleApiKey('');
       }
+      setUiLanguage(appLanguage);
+      setMessage(translations[appLanguage].settings.saveSuccess);
+      setOpenAiApiKey('');
+      setGoogleApiKey('');
     } catch (err) {
       console.error(err);
-      setError('Failed to save settings.');
+      setError(translations[appLanguage].settings.saveFail);
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <div className="panel">
-      <h1>API Settings</h1>
-      <p className="hint">
-        These values are stored securely in the local SQLite database on your server. Save your Suno,
-        OpenAI, or Google credentials here; keys are not displayed once saved.
-      </p>
-      <form className="form" onSubmit={handleSubmit}>
-        <label>
-          <span>Suno API Token</span>
-          <input
-            type="password"
-            value={sunoApiKey}
-            onChange={(event) => setSunoApiKey(event.target.value)}
-            placeholder="Bearer token from Suno"
-          />
-          <small>Status: {sunoStored ? 'Stored on server' : 'Not saved yet'}</small>
-        </label>
-        <label>
-          <span>AI Provider</span>
-          <select value={aiProvider} onChange={(event) => setAiProvider(event.target.value as AiProvider)}>
-            <option value="openai">OpenAI (ChatGPT)</option>
-            <option value="google">Google Gemini</option>
-          </select>
-          <small>Choose the provider used for lyric ideation.</small>
-        </label>
-        <label>
-          <span>OpenAI API Key</span>
-          <input
-            type="password"
-            value={openAiApiKey}
-            onChange={(event) => setOpenAiApiKey(event.target.value)}
-            placeholder="sk-..."
-          />
-          <small>Status: {openAiStored ? 'Stored on server' : 'Not saved yet'}</small>
-        </label>
-        <label>
-          <span>Google API Key</span>
-          <input
-            type="password"
-            value={googleApiKey}
-            onChange={(event) => setGoogleApiKey(event.target.value)}
-            placeholder="AI Studio key"
-          />
-          <small>Status: {googleStored ? 'Stored on server' : 'Not saved yet'}</small>
-        </label>
-        <label>
-          <span>Public Base URL</span>
-          <input
-            type="url"
-            value={publicBaseUrl}
-            onChange={(event) => setPublicBaseUrl(event.target.value)}
-            placeholder="https://your-server.example.com"
-          />
-          <small>
-            Optional. Provide this when your server is publicly reachable so Suno can call back; leave blank during local development and the app will rely on polling only.
-          </small>
-        </label>
-        <button type="submit" disabled={isSaving}>
-          {isSaving ? 'Saving…' : 'Save Settings'}
-        </button>
-      </form>
-      {message && <div className="success">{message}</div>}
-      {error && <div className="error">{error}</div>}
-    </div>
+    <Card className="border border-border/60 bg-card/90 p-8 shadow-panel-light dark:bg-card/80">
+      <CardHeader className="space-y-2 p-0">
+        <CardTitle className="text-2xl font-semibold">{text.title}</CardTitle>
+        <CardDescription className="text-base text-muted-foreground">{text.hint}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6 p-0 pt-6">
+        <form className="space-y-6" onSubmit={handleSubmit}>
+          <div className="space-y-2">
+            <Label>{text.aiProviderLabel}</Label>
+            <Select value={aiProvider} onValueChange={(value) => setAiProvider(value as AiProvider)}>
+              <SelectTrigger className="h-11 rounded-xl border border-border/70 bg-background/60">
+                <SelectValue placeholder={text.aiProviderLabel} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="openai">{text.providerOptions.openai}</SelectItem>
+                <SelectItem value="google">{text.providerOptions.google}</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-sm text-muted-foreground">{text.aiProviderHelp}</p>
+          </div>
+
+          <div className="space-y-3">
+            <Label>{text.themeLabel}</Label>
+            <div className="rounded-full border border-border/70 bg-muted/70 p-1">
+              <div className="grid grid-cols-2 gap-1">
+                {(['light', 'dark'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setTheme(mode)}
+                    className={cn(
+                      'w-full rounded-full px-4 py-2 text-sm font-semibold transition-all',
+                      theme === mode
+                        ? 'bg-card text-foreground shadow-panel-light'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {mode === 'light' ? text.themeLight : text.themeDark}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-sm text-muted-foreground">{text.themeHelp}</p>
+          </div>
+
+          <div className="space-y-2">
+            <Label>{text.appLanguageLabel}</Label>
+            <Select value={appLanguage} onValueChange={(value) => setAppLanguage(value as LyricLanguage)}>
+              <SelectTrigger className="h-11 rounded-xl border border-border/70 bg-background/60">
+                <SelectValue placeholder={text.appLanguageLabel} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="english">{copy.languageNames.english}</SelectItem>
+                <SelectItem value="german">{copy.languageNames.german}</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-sm text-muted-foreground">{text.appLanguageHelp}</p>
+          </div>
+
+          <div className="space-y-2">
+            <Label>{text.openAiLabel}</Label>
+            <Input
+              type="password"
+              value={openAiApiKey}
+              onChange={(event) => setOpenAiApiKey(event.target.value)}
+              placeholder={text.openAiPlaceholder}
+              className="h-11 rounded-xl border border-border/70 bg-background/60"
+            />
+            <p className="text-sm text-muted-foreground">
+              Status: {openAiStored ? text.statusStored : text.statusMissing}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label>{text.googleLabel}</Label>
+            <Input
+              type="password"
+              value={googleApiKey}
+              onChange={(event) => setGoogleApiKey(event.target.value)}
+              placeholder={text.googlePlaceholder}
+              className="h-11 rounded-xl border border-border/70 bg-background/60"
+            />
+            <p className="text-sm text-muted-foreground">
+              Status: {googleStored ? text.statusStored : text.statusMissing}
+            </p>
+          </div>
+
+          <Button type="submit" size="lg" disabled={isSaving} className="w-full rounded-xl text-base">
+            {isSaving ? text.savingLabel : text.saveLabel}
+          </Button>
+        </form>
+
+        {message && (
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+            {message}
+          </div>
+        )}
+        {error && (
+          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-100">
+            {error}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 };
 

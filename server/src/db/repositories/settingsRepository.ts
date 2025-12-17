@@ -1,11 +1,10 @@
 import { Database } from 'better-sqlite3';
 
 export type SettingKey =
-  | 'sunoApiKey'
   | 'openAiApiKey'
   | 'googleApiKey'
   | 'aiProvider'
-  | 'publicBaseUrl';
+  | 'appLanguage';
 
 export interface Setting {
   id: number;
