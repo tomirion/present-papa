@@ -42,6 +42,7 @@ interface WizardCopy {
     promptHint: string;
     promptButton: string;
     promptLoading: string;
+    generatingIndicator: string;
     copyButton: string;
     copyLyricsButton: string;
     promptSongTitleLabel: string;
@@ -59,6 +60,7 @@ interface WizardCopy {
         promptFailed: string;
         projectLoadFailed: string;
         projectSaveFailed: string;
+        providerOverloaded: string;
     };
     toasts: {
         copied: string;
@@ -146,26 +148,26 @@ export const translations: Record<LyricLanguage, UiCopy> = {
             german: 'Deutsch'
         },
         wizard: {
-            songBriefTitle: 'Song Brief',
+            songBriefTitle: 'Song Information',
             songBriefHint:
-                'Describe who the song is about, the genre vibe, and the voice that should sing it. These details power the lyric draft and the final Suno prompt.',
-            subjectLabel: 'Who is this for?',
+                'Please give details about the song you want to create. Who is it for? What is it about? How should the song sound? These details power the lyric draft and the final Suno prompt.  Mandatory fields are marked with an asterisk (*)',
+            subjectLabel: 'Who is this for?*',
             subjectPlaceholder: 'e.g., Maya',
-            subjectDescriptorLabel: 'How would you describe them?',
-            subjectDescriptorPlaceholder: 'Little sister, goofy bookworm, coffee-obsessed…',
-            occasionLabel: 'Occasion or relationship',
-            occasionPlaceholder: 'Sweet sixteen, graduation, wedding toast…',
-            aboutLabel: 'What should the song talk about?',
+            subjectDescriptorLabel: 'Provide some information about them*',
+            subjectDescriptorPlaceholder: 'friend, family member, golf enthusiast, coffee-obsessed…',
+            occasionLabel: 'Occasion',
+            occasionPlaceholder: 'Birthday, graduation, wedding toast…',
+            aboutLabel: 'What should the song be about?*',
             aboutPlaceholder: 'Paint a quick picture, add memories, places, inside jokes.',
             extraLabel: 'Extra notes',
             extraPlaceholder: 'Optional: pacing, lines you already love.',
             genreLabel: 'Genre category',
             genrePlaceholder: 'Type or blend genres, reference artists, or moods',
-            genreOptionsLabel: 'Pick a mood or genre',
+            genreOptionsLabel: 'Pick a genre or provide your own',
             singerLabel: 'Singer voice',
             singerReminderLabel: 'Selected voice',
             traitsLabel: 'Music traits and textures',
-            traitsHint: 'Describe the energy using commas or line breaks.',
+            traitsHint: 'Choose or Describe the energy using commas or line breaks.',
             traitsPlaceholder: 'Playful, grounded, adventurous…',
             traitsOptionsLabel: 'Add quick music traits',
             languageLabel: 'Lyric language',
@@ -175,10 +177,10 @@ export const translations: Record<LyricLanguage, UiCopy> = {
             updatePromptLabel: 'Only Update Prompt',
             workspaceTitle: 'Lyric Workspace',
             workspaceHint:
-                'Edit the draft freely or let AI refine it with an extra instruction. Everything you type here is used for the final Suno prompt.',
+                'Edit the draft freely or let AI refine it with an extra instruction. Hint: If you want a new suno prompt that reflects these changes, be sure to regenerate it above.',
             songDescription: 'Description of the song',
-            songLyricsLabel: 'Song lyrics',
-            songTitleLabel: 'Song title',
+            songLyricsLabel: 'Song Lyrics',
+            songTitleLabel: 'Song Title',
             songTitlePlaceholder: 'Give the song a name',
             untitledProjectName: 'Untitled song',
             vocalDirectionPrefix: 'Vocal direction',
@@ -187,9 +189,10 @@ export const translations: Record<LyricLanguage, UiCopy> = {
             refineLoading: 'Polishing…',
             promptTitle: 'Suno Prompt',
             promptHint:
-                'We will distill the final lyrics into the short descriptive prompt Suno wants. Use the copy button whenever you are ready.',
+                'The final prompt is shown here - you can edit it directly. Use the copy button whenever you are ready.',
             promptButton: 'Generate Suno Prompt',
             promptLoading: 'Summarizing…',
+            generatingIndicator: 'AI is working on your song…',
             copyButton: 'Copy Suno prompt',
             copyLyricsButton: 'Copy lyrics',
             promptSongTitleLabel: 'Song title',
@@ -199,14 +202,15 @@ export const translations: Record<LyricLanguage, UiCopy> = {
             projectStatusUnsaved: 'Unsaved draft',
             projectLoading: 'Loading project…',
             errors: {
-                briefIncomplete: 'Please complete the brief before generating lyrics.',
+                briefIncomplete: 'Please complete the mandatory fields before generating lyrics.',
                 draftFailed: 'Unable to compose lyrics. Double-check your AI credentials in Settings.',
                 refineMissing: 'Add a short refinement prompt first.',
                 refineFailed: 'Refinement failed. Try simplifying your instruction.',
                 lyricsMissing: 'Finish the lyrics before generating a Suno prompt.',
                 promptFailed: 'Could not summarize the Suno prompt. Please try again.',
                 projectLoadFailed: 'Unable to load the project. It may have been removed.',
-                projectSaveFailed: 'Could not store the project. Please try again.'
+                projectSaveFailed: 'Could not store the project. Please try again.',
+                providerOverloaded: 'AI provider is overloaded. Switch providers in Settings or try again later.'
             },
             toasts: {
                 copied: 'Prompt copied to clipboard',
@@ -218,8 +222,8 @@ export const translations: Record<LyricLanguage, UiCopy> = {
                 projectUpdated: 'Project updated.',
                 projectLoaded: 'Project loaded from your library.'
             },
-            traitSuggestions: ['Playful', 'Grounded', 'Adventurous', 'Empathetic', 'Fearless', 'Dreamy', 'Analytical'],
-            genreSuggestions: ['Pop', 'Rap', 'Indie', 'Schlager', 'RnB', 'Electronic'],
+            traitSuggestions: ['Playful', 'Grounded', 'Adventurous', 'Empathetic', 'Fearless', 'Dreamy', 'Analytical', 'Sweet'],
+            genreSuggestions: ['Pop', 'Rap', 'Indie', 'Schlager', 'RnB', 'Electronic', 'Rock', 'Country', 'Jazz', 'Classical', 'Hip-Hop'],
             defaultTrait: '',
             defaultGenre: '',
             singerOptions: sharedSingerValues.map((value) => ({
@@ -235,7 +239,7 @@ export const translations: Record<LyricLanguage, UiCopy> = {
         settings: {
             title: 'AI Settings',
             hint:
-                'Store the API keys used for lyric writing and Suno prompt creation. Keys are stored locally in SQLite and can be rotated at any time.',
+                'Store the API keys used for lyric writing and Suno prompt creation. Keys are stored on the server. You can update them anytime.',
             aiProviderLabel: 'AI Provider',
             aiProviderHelp: 'Choose the provider used for lyric ideation.',
             themeLabel: 'Color theme',
@@ -253,7 +257,7 @@ export const translations: Record<LyricLanguage, UiCopy> = {
             statusStored: 'Stored on server',
             statusMissing: 'Not saved yet',
             appLanguageLabel: 'App language',
-            appLanguageHelp: 'Controls the interface copy and the default lyric language.',
+            appLanguageHelp: 'Controls the language of the app',
             saveLabel: 'Save Settings',
             savingLabel: 'Saving…',
             loadError: 'Unable to load settings from server',
@@ -262,7 +266,7 @@ export const translations: Record<LyricLanguage, UiCopy> = {
         },
         library: {
             title: 'Project Library',
-            hint: 'Every save captures the full brief, lyrics, and draft context so you can revisit ideas anytime.',
+            hint: 'Every save captures the full song information, lyrics, and draft context so you can revisit ideas anytime.',
             empty: 'No saved projects yet.',
             emptyCta: 'Start a new project',
             recipientLabel: 'For',
@@ -287,26 +291,26 @@ export const translations: Record<LyricLanguage, UiCopy> = {
             german: 'Deutsch'
         },
         wizard: {
-            songBriefTitle: 'Song-Briefing',
+            songBriefTitle: 'Song Informationen',
             songBriefHint:
-                'Beschreibe, für wen der Song ist, welche Stimmung oder welches Genre er haben soll und welche Stimme ihn singt. Diese Angaben steuern den Lyrikentwurf und den finalen Suno-Prompt.',
-            subjectLabel: 'Für wen ist der Song?',
+                'Beschreibe, den Song, den du erstellen möchtest. Für wen ist er? Worum soll es gehen? Wie soll der Song klingen? Diese Angaben helfen der KI, einen passenden Songtext und den finalen Suno-Prompt zu erstellen. Pflichtfelder sind mit einem Sternchen (*) markiert.',
+            subjectLabel: 'Für wen ist der Song?*',
             subjectPlaceholder: 'z. B. Maya',
-            subjectDescriptorLabel: 'Wie würdest du die Person beschreiben?',
-            subjectDescriptorPlaceholder: 'Meine kleine Schwester, lustige Bücherwurm, Kaffee-Fan …',
-            occasionLabel: 'Anlass oder Beziehung',
-            occasionPlaceholder: 'Sweet Sixteen, Abschlussfeier, Hochzeitsrede …',
-            aboutLabel: 'Worüber soll der Song sprechen?',
+            subjectDescriptorLabel: 'Gib einige Informationen über die Person an*',
+            subjectDescriptorPlaceholder: 'Freund, Familie, Golf liebhaber, Kaffee-Fan …',
+            occasionLabel: 'Anlass',
+            occasionPlaceholder: 'Birthday, Abschlussfeier, Hochzeitsrede …',
+            aboutLabel: 'Worüber soll der Song sein?*',
             aboutPlaceholder: 'Skizziere Erinnerungen, Orte oder Insider-Witze.',
             extraLabel: 'Weitere Hinweise',
             extraPlaceholder: 'Optional: gewünschtes Tempo oder Zeilen, die du liebst.',
-            genreLabel: 'Genre-Kategorie',
-            genrePlaceholder: 'Beschreibe Klangfarben, nenne Referenz-Acts oder Emotionen',
+            genreLabel: 'Genre Kategorie',
+            genrePlaceholder: 'Wähle Genres aus oder gebe eigene ein',
             genreOptionsLabel: 'Genre auswählen',
             singerLabel: 'Stimmcharakter',
             singerReminderLabel: 'Gewählte Stimme',
             traitsLabel: 'Musikalische Eigenschaften',
-            traitsHint: 'Beschreibe die Energie mit Kommas oder Zeilenumbrüchen.',
+            traitsHint: 'Wähle oder beschreibe die Energie mit Kommas oder Zeilenumbrüchen.',
             traitsPlaceholder: 'Verspielt, geerdet, abenteuerlustig …',
             traitsOptionsLabel: 'Musikalische Eigenschaften hinzufügen',
             languageLabel: 'Sprache der Lyrics',
@@ -316,7 +320,7 @@ export const translations: Record<LyricLanguage, UiCopy> = {
             updatePromptLabel: 'Nur Prompt aktualisieren',
             workspaceTitle: 'Lyric-Workspace',
             workspaceHint:
-                'Überarbeite den Entwurf oder lass die KI mit einem Zusatzprompt nachjustieren. Alles hier landet im finalen Suno-Prompt.',
+                'Bearbeite den Entwurf frei oder lass die KI ihn mit einer zusätzlichen Anweisung verfeinern. Hinweis: Wenn du einen neuen Suno-Prompt möchtest, der diese Änderungen widerspiegelt, erstelle ihn oben neu.',
             songDescription: 'Beschreibung des Songs',
             songLyricsLabel: 'Songtext',
             songTitleLabel: 'Songtitel',
@@ -328,9 +332,10 @@ export const translations: Record<LyricLanguage, UiCopy> = {
             refineLoading: 'Feinschliff…',
             promptTitle: 'Suno-Prompt',
             promptHint:
-                'Wir destillieren den finalen Text in den kurzen Beschreibungs-Prompt, den Suno erwartet. Nutze den Kopier-Button, wenn du bereit bist.',
+                'Anbei der finale Prompt - Änderungen sind direkt im Feld möglich. Nutze den Kopier-Button, wenn du bereit bist.',
             promptButton: 'Suno-Prompt erzeugen',
             promptLoading: 'Fasse zusammen…',
+            generatingIndicator: 'KI arbeitet am Song…',
             copyButton: 'Suno-Prompt kopieren',
             copyLyricsButton: 'Songtext kopieren',
             promptSongTitleLabel: 'Songtitel',
@@ -340,14 +345,15 @@ export const translations: Record<LyricLanguage, UiCopy> = {
             projectStatusUnsaved: 'Noch nicht gespeichert',
             projectLoading: 'Projekt wird geladen…',
             errors: {
-                briefIncomplete: 'Bitte fülle den Brief aus, bevor du Lyrics erzeugst.',
+                briefIncomplete: 'Bitte fülle die verpflichteten Felder aus, bevor du Lyrics erzeugst.',
                 draftFailed: 'Lyrics konnten nicht erstellt werden. Prüfe deine AI-Zugangsdaten in den Einstellungen.',
                 refineMissing: 'Füge zuerst einen kurzen Verfeinerungs-Prompt hinzu.',
                 refineFailed: 'Verfeinerung fehlgeschlagen. Formuliere deine Anweisung einfacher.',
                 lyricsMissing: 'Schließe den Songtext ab, bevor du den Suno-Prompt erzeugst.',
                 promptFailed: 'Suno-Prompt konnte nicht zusammengefasst werden. Versuche es erneut.',
                 projectLoadFailed: 'Projekt konnte nicht geladen werden. Vielleicht wurde es gelöscht.',
-                projectSaveFailed: 'Projekt konnte nicht gespeichert werden. Versuch es erneut.'
+                projectSaveFailed: 'Projekt konnte nicht gespeichert werden. Versuch es erneut.',
+                providerOverloaded: 'AI-Anbieter ist überlastet. Wechsel in den Einstellungen den Anbieter oder versuche es später erneut.'
             },
             toasts: {
                 copied: 'Prompt in die Zwischenablage kopiert',
@@ -359,8 +365,8 @@ export const translations: Record<LyricLanguage, UiCopy> = {
                 projectUpdated: 'Projekt aktualisiert.',
                 projectLoaded: 'Projekt aus der Bibliothek geladen.'
             },
-            traitSuggestions: ['Verspielt', 'Erdig', 'Abenteuerlustig', 'Empathisch', 'Furchtlos', 'Träumerisch', 'Analytisch'],
-            genreSuggestions: ['Pop', 'Rap', 'Schlager', 'Indie', 'RnB', 'Elektronisch'],
+            traitSuggestions: ['Verspielt', 'Erdig', 'Abenteuerlustig', 'Empathisch', 'Furchtlos', 'Träumerisch', 'Analytisch', 'Süß'],
+            genreSuggestions: ['Pop', 'Rap', 'Schlager', 'Indie', 'RnB', 'Elektronisch', 'Rock', 'Country', 'Jazz', 'Klassik', 'Hip-Hop'],
             defaultTrait: '',
             defaultGenre: '',
             singerOptions: sharedSingerValues.map((value) => ({
@@ -376,7 +382,7 @@ export const translations: Record<LyricLanguage, UiCopy> = {
         settings: {
             title: 'AI-Einstellungen',
             hint:
-                'Speichere hier die API-Schlüssel für Lyrics und Suno-Prompts. Die Keys werden lokal in SQLite abgelegt und lassen sich jederzeit austauschen.',
+                'Speichere hier die API-Schlüssel für Lyrics und Suno-Prompts. Die Keys werden auf dem Server gespeichert und können jederzeit aktualisiert werden.',
             aiProviderLabel: 'AI-Anbieter',
             aiProviderHelp: 'Wähle, welcher Anbieter für die Text-Ideen genutzt wird.',
             themeLabel: 'Farbschema',
@@ -394,7 +400,7 @@ export const translations: Record<LyricLanguage, UiCopy> = {
             statusStored: 'Auf dem Server gespeichert',
             statusMissing: 'Noch nicht gespeichert',
             appLanguageLabel: 'App-Sprache',
-            appLanguageHelp: 'Steuert die Texte der Oberfläche und die Standardsprache für Lyrics.',
+            appLanguageHelp: 'Steuert die Sprache der App',
             saveLabel: 'Einstellungen speichern',
             savingLabel: 'Speichere…',
             loadError: 'Einstellungen konnten nicht geladen werden',
@@ -403,7 +409,7 @@ export const translations: Record<LyricLanguage, UiCopy> = {
         },
         library: {
             title: 'Projektbibliothek',
-            hint: 'Jede Speicherung umfasst Briefing, Lyrics und Kontext – so kannst du Ideen jederzeit wieder aufgreifen.',
+            hint: 'Jede Speicherung umfasst Song Information, Lyrics und Kontext – so kannst du Ideen jederzeit wieder aufgreifen.',
             empty: 'Noch keine Projekte gespeichert.',
             emptyCta: 'Neues Projekt starten',
             recipientLabel: 'Für',
